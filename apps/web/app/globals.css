@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --card: #121a2b;
+  --card-2: #182338;
+  --text: #f4f7fb;
+  --muted: #c9d4e5;
+  --line: #2b3b57;
+  --accent: #e84142;
+  --accent-2: #ff6b6c;
+  --focus: #93c5fd;
+  --ok: #86efac;
+  --warn: #fcd34d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: #9ad4ff;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}

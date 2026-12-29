@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: indexer
+          POSTGRES_PASSWORD: integration-test-password-32chars
+          POSTGRES_DB: indexer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U indexer -d indexer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://indexer:integration-test-password-32chars@127.0.0.1:5432/indexer
+      DATABASE_URL: postgres://indexer:integration-test-password-32chars@127.0.0.1:5432/indexer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:integration
+      - run: npm run build
+      - name: Validate docker compose config
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          export ADMIN_TOKEN="$(openssl rand -hex 32)"
+          docker compose config

@@ -1,0 +1,21 @@
+{
+  "pollIntervalMs": 4000,
+  "maxRange": 50,
+  "retainedBlocks": 256,
+  "chains": [
+    {
+      "name": "avalanche-c-chain",
+      "chainId": 43114,
+      "rpcUrl": "https://api.avax.network/ext/bc/C/rpc",
+      "startBlock": 104370000,
+      "confirmations": 2,
+      "contracts": [
+        {
+          "name": "USDC",
+          "address": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+          "abi": "erc20"
+        }
+      ]
+    }
+  ]
+}
