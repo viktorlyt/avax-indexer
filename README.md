@@ -1,6 +1,6 @@
 # avax-indexer
 
-Live demo: [POC_DEMO_URL](POC_DEMO_URL)
+Live demo: [https://avax-indexer.vercel.app/](https://avax-indexer.vercel.app/) · [Proposal (PDF)](docs/proposal.pdf)
 
 Self-hosted, config-only event indexer for Avalanche C-Chain and EVM-compatible Avalanche L1s (formerly subnets). Point it at an RPC URL, contract addresses, and ABIs. It stores decoded events in PostgreSQL, backfills, handles changed blocks, and exposes REST, read-only GraphQL, and signed webhooks.
 
@@ -180,12 +180,6 @@ Open http://localhost:3000.
 4. Framework preset: Next.js.
 5. Enable access to files outside the root directory if the install step cannot see the root lockfile.
 6. No environment variables are required. `metadataBase` uses `NEXT_PUBLIC_SITE_URL`, then Vercel's `VERCEL_PROJECT_PRODUCTION_URL`, then `http://localhost:3000`.
-
-After the first deploy, replace `POC_DEMO_URL` at the top of this README and in `apps/web/lib/site.ts`.
-
-## Optional proposal
-
-`docs/proposal.pdf` can be added later. It is not part of this proof of concept.
 
 ## License
 
