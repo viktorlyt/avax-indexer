@@ -268,5 +268,26 @@ describe("indexer integration", () => {
       body: JSON.stringify({ query: "{ events(limit: 2) { eventName txHash } }" }),
     });
     expect(gql.status).toBe(200);
+
+    const badLimit = await fetch(`${baseUrl}/events?limit=abc`);
+    expect(badLimit.status).toBe(400);
+
+    const badCursor = await fetch(`${baseUrl}/events?cursor=not-a-cursor`);
+    expect(badCursor.status).toBe(400);
+
+    const badId = await fetch(`${baseUrl}/admin/backfill/not-a-uuid`, {
+      headers: { authorization: `Bearer ${ADMIN}` },
+    });
+    expect(badId.status).toBe(400);
+
+    const oversized = await fetch(`${baseUrl}/admin/backfill`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${ADMIN}`,
+      },
+      body: JSON.stringify({ chainId: 43114, fromBlock: 1, toBlock: 1e20 }),
+    });
+    expect(oversized.status).toBe(400);
   });
 });

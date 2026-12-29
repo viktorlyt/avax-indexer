@@ -14,10 +14,12 @@ import { getRuntime } from "../runtime";
 import { AdminGuard } from "./admin.guard";
 
 const backfillSchema = z.object({
-  chainId: z.number().int().positive(),
-  fromBlock: z.number().int().nonnegative(),
-  toBlock: z.number().int().nonnegative(),
+  chainId: z.number().int().positive().safe(),
+  fromBlock: z.number().int().nonnegative().safe(),
+  toBlock: z.number().int().nonnegative().safe(),
 });
+
+const uuidSchema = z.string().uuid();
 
 @Controller("admin")
 @UseGuards(AdminGuard)
@@ -49,6 +51,9 @@ export class AdminController {
 
   @Get("backfill/:id")
   async backfillStatus(@Param("id") id: string) {
+    if (!uuidSchema.safeParse(id).success) {
+      throw new BadRequestException("Invalid backfill id");
+    }
     const { db } = getRuntime();
     const result = await db.pool.query("SELECT * FROM backfill_jobs WHERE id = $1", [id]);
     if (!result.rows[0]) {

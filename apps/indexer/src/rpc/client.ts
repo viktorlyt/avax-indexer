@@ -38,6 +38,9 @@ export class RpcClient {
         return payload.result as T;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
+        if (isRangeLimitError(lastError.message)) {
+          throw lastError;
+        }
         const delay = 200 * 2 ** attempt;
         await new Promise((resolve) => setTimeout(resolve, delay));
       } finally {

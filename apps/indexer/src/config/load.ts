@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { ERC20_ABI } from "../erc20";
 
@@ -76,11 +77,57 @@ export function parseIndexerConfig(raw: unknown): IndexerConfig {
   };
 }
 
+function findRepoRoot(start: string): string | null {
+  let dir = start;
+  while (true) {
+    const pkgPath = resolve(dir, "package.json");
+    if (existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { workspaces?: unknown };
+        if (pkg.workspaces) return dir;
+      } catch {
+        // Keep walking if package.json cannot be parsed.
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveIndexerConfigPath(
+  configured: string | undefined,
+  options: { cwd?: string; moduleDir?: string } = {},
+): string {
+  const cwd = options.cwd ?? process.cwd();
+  const moduleDir = options.moduleDir ?? __dirname;
+  const packageRoot = resolve(moduleDir, "../..");
+  const repoRoot = findRepoRoot(packageRoot) ?? findRepoRoot(cwd);
+  const requested = configured?.trim() || "config/indexer.json";
+
+  if (isAbsolute(requested)) {
+    return requested;
+  }
+
+  const candidates = [
+    resolve(cwd, requested),
+    repoRoot ? resolve(repoRoot, requested) : null,
+    resolve(packageRoot, requested),
+    resolve(packageRoot, "config/indexer.json"),
+  ].filter((value): value is string => Boolean(value));
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+
+  throw new Error(`Indexer config not found: ${requested}`);
+}
+
 export function loadIndexerConfig(env: NodeJS.ProcessEnv = process.env): IndexerConfig {
   if (env.INDEXER_CONFIG_JSON) {
     return parseIndexerConfig(JSON.parse(env.INDEXER_CONFIG_JSON));
   }
-  const path = env.INDEXER_CONFIG ?? "config/indexer.json";
+  const path = resolveIndexerConfigPath(env.INDEXER_CONFIG);
   const text = readFileSync(path, "utf8");
   return parseIndexerConfig(JSON.parse(text));
 }

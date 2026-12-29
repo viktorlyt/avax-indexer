@@ -40,33 +40,51 @@ export async function rpcCall<T>(
   const cached = cacheGet<T>(cacheKey);
   if (cached !== undefined) return cached;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), RPC_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      throw new Error(`RPC HTTP ${response.status}`);
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), RPC_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (response.status === 429 || response.status >= 500) {
+        const retryAfter = Number(response.headers.get("retry-after"));
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 8_000)
+          : 300 * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        throw new Error(`RPC HTTP ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(`RPC HTTP ${response.status}`);
+      }
+      const payload = (await response.json()) as JsonRpcSuccess<T> & JsonRpcError;
+      if (payload.error) {
+        throw new Error(payload.error.message || "RPC error");
+      }
+      cacheSet(cacheKey, payload.result);
+      return payload.result;
+    } catch (error) {
+      lastError =
+        error instanceof Error && error.name === "AbortError"
+          ? new Error("The Avalanche RPC request timed out.")
+          : error instanceof Error
+            ? error
+            : new Error(String(error));
+      if (attempt === 3) break;
+      if (!/HTTP 429|HTTP 5\d\d|timed out|Unexpected token|JSON/i.test(lastError.message)) {
+        throw lastError;
+      }
+    } finally {
+      clearTimeout(timer);
     }
-    const payload = (await response.json()) as JsonRpcSuccess<T> & JsonRpcError;
-    if (payload.error) {
-      throw new Error(payload.error.message || "RPC error");
-    }
-    cacheSet(cacheKey, payload.result);
-    return payload.result;
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("The Avalanche RPC request timed out.");
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastError ?? new Error("RPC request failed");
 }
 
 async function mapPool<T, R>(
@@ -152,21 +170,25 @@ export async function fetchTimestamps(
   network: NetworkId,
   blockNumbers: string[],
 ): Promise<Record<string, number>> {
-  const unique = [...new Set(blockNumbers)].slice(0, 40);
+  const unique = [...new Set(blockNumbers)];
   const timestamps: Record<string, number> = {};
   await mapPool(unique, MAX_CONCURRENCY, async (blockNumber) => {
-    try {
-      const block = await rpcCall<{ timestamp: string } | null>(
-        network,
-        "eth_getBlockByNumber",
-        [blockNumber, false],
-      );
-      if (block?.timestamp) {
-        timestamps[blockNumber] = Number.parseInt(block.timestamp, 16);
-        timestamps[BigInt(blockNumber).toString()] = timestamps[blockNumber];
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const block = await rpcCall<{ timestamp: string } | null>(
+          network,
+          "eth_getBlockByNumber",
+          [blockNumber, false],
+        );
+        if (block?.timestamp) {
+          timestamps[blockNumber] = Number.parseInt(block.timestamp, 16);
+          timestamps[BigInt(blockNumber).toString()] = timestamps[blockNumber];
+          return timestamps[blockNumber];
+        }
+      } catch {
+        if (attempt === 3) break;
+        await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
       }
-    } catch {
-      // Time is optional; skip failed block lookups.
     }
     return null;
   });

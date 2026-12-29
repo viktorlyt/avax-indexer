@@ -30,7 +30,17 @@ export class EventsController {
       throw new ServiceUnavailableException("Database unavailable");
     }
 
-    const limit = Math.min(100, Math.max(1, Number(parsed.data.limit ?? 20) || 20));
+    let limit = 20;
+    if (parsed.data.limit !== undefined) {
+      if (!/^[0-9]+$/.test(parsed.data.limit)) {
+        throw new BadRequestException("limit must be an integer");
+      }
+      limit = Number(parsed.data.limit);
+      if (!Number.isInteger(limit) || limit < 1) {
+        throw new BadRequestException("limit must be an integer");
+      }
+      limit = Math.min(100, limit);
+    }
     const values: unknown[] = [];
     const where: string[] = [];
 
@@ -53,10 +63,14 @@ export class EventsController {
     if (parsed.data.cursor) {
       try {
         const decoded = Buffer.from(parsed.data.cursor, "base64url").toString("utf8");
+        if (!/^\d+:\d+$/.test(decoded)) {
+          throw new BadRequestException("Invalid cursor");
+        }
         const [block, id] = decoded.split(":");
         values.push(block, id);
         where.push(`(e.block_number, e.id) < ($${values.length - 1}::bigint, $${values.length}::bigint)`);
-      } catch {
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
         throw new BadRequestException("Invalid cursor");
       }
     }

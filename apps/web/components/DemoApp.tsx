@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DecodedEvent } from "@/lib/decode";
 import { parseAbiJson } from "@/lib/decode";
 import { downloadText, eventsToCsv, eventsToJson } from "@/lib/export";
@@ -70,6 +70,7 @@ export function DemoApp() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   useEffect(() => {
     const saved = loadSettings();
@@ -89,6 +90,7 @@ export function DemoApp() {
       : (selectedPreset?.address ?? DEFAULT_PRESET.address);
 
   async function loadEvents(next = settings) {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     setFormError(null);
@@ -98,6 +100,7 @@ export function DemoApp() {
     const preset = PRESETS.find((item) => item.id === next.presetId);
     const address = next.presetId === "custom" ? next.customAddress.trim() : preset?.address;
     if (!address) {
+      if (id !== requestId.current) return;
       setFormError("Enter a contract address.");
       setLoading(false);
       return;
@@ -108,6 +111,7 @@ export function DemoApp() {
       try {
         abi = parseAbiJson(next.customAbi);
       } catch (err) {
+        if (id !== requestId.current) return;
         setFormError(err instanceof Error ? err.message : "Invalid ABI.");
         setLoading(false);
         return;
@@ -127,6 +131,7 @@ export function DemoApp() {
         }),
       });
       const data = (await response.json()) as EventsPayload & { error?: string };
+      if (id !== requestId.current) return;
       if (!response.ok) {
         throw new Error(data.error || "The demo could not load events.");
       }
@@ -134,11 +139,12 @@ export function DemoApp() {
       setEvents(data.events);
       setSelectedId(data.events[0]?.id ?? null);
     } catch (err) {
+      if (id !== requestId.current) return;
       setPayload(null);
       setEvents([]);
       setError(err instanceof Error ? err.message : "The demo could not load events.");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }
 
@@ -264,6 +270,7 @@ export function DemoApp() {
                   presetId: matching?.id ?? "custom",
                 };
                 setSettings(next);
+                void loadEvents(next);
               }}
             >
               <option value="c-chain">Avalanche C-Chain (43114)</option>
@@ -276,9 +283,14 @@ export function DemoApp() {
             <select
               className="min-h-11 w-full min-w-0 rounded-lg border border-[#2b3b57] bg-[#182338] px-3 text-[#f4f7fb]"
               value={settings.range}
-              onChange={(event) =>
-                updateSettings({ range: event.target.value === "300" ? 300 : 100 })
-              }
+              onChange={(event) => {
+                const next: DemoSettings = {
+                  ...settings,
+                  range: event.target.value === "300" ? 300 : 100,
+                };
+                setSettings(next);
+                void loadEvents(next);
+              }}
             >
               <option value={100}>Latest 100 blocks</option>
               <option value={300}>Latest 300 blocks</option>
@@ -292,7 +304,7 @@ export function DemoApp() {
               key={preset.id}
               className={`min-h-11 whitespace-nowrap rounded-lg px-4 text-sm font-medium ${
                 settings.presetId === preset.id
-                  ? "bg-[#e84142] text-white"
+                  ? "bg-[#c62828] text-white"
                   : "border border-[#2b3b57] bg-[#182338] text-[#f4f7fb]"
               }`}
               type="button"
@@ -304,7 +316,7 @@ export function DemoApp() {
           <button
             className={`min-h-11 whitespace-nowrap rounded-lg px-4 text-sm font-medium ${
               settings.presetId === "custom"
-                ? "bg-[#e84142] text-white"
+                ? "bg-[#c62828] text-white"
                 : "border border-[#2b3b57] bg-[#182338] text-[#f4f7fb]"
             }`}
             type="button"
@@ -351,7 +363,7 @@ export function DemoApp() {
 
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button
-            className="min-h-11 whitespace-nowrap rounded-lg bg-[#e84142] px-4 text-sm font-medium text-white"
+            className="min-h-11 whitespace-nowrap rounded-lg bg-[#c62828] px-4 text-sm font-medium text-white"
             type="button"
             onClick={() => void loadEvents(settings)}
           >
@@ -514,7 +526,9 @@ export function DemoApp() {
 
             {filtered.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[#2b3b57] p-4 text-sm text-[#c9d4e5]">
-                No events in this range. Live empty results stay empty and are not replaced with samples.
+                {events.length > 0
+                  ? "No matching events."
+                  : "No events in this range. Live empty results stay empty and are not replaced with samples."}
               </p>
             ) : (
               <>

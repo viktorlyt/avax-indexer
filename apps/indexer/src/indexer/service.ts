@@ -101,6 +101,10 @@ export class IndexerService {
         if (status.rows[0]?.status === "stopped") continue;
         try {
           await this.pollChain(chain);
+          await this.db.pool.query(
+            "UPDATE chains SET last_error = NULL, updated_at = now() WHERE chain_id = $1",
+            [chain.chainId],
+          );
         } catch (error) {
           const message = error instanceof Error ? error.message : "poll failed";
           console.error(`Indexer error on ${chain.name}`);

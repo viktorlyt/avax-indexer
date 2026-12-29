@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseIndexerConfig } from "../../src/config/load";
+import { resolve } from "node:path";
+import { parseIndexerConfig, resolveIndexerConfigPath } from "../../src/config/load";
 import { assertSecret, loadSecrets } from "../../src/config/secrets";
 import { chunkBlockRange } from "../../src/chunk";
 import { decodeLog } from "../../src/decode";
@@ -36,6 +37,21 @@ describe("config and secrets", () => {
         WEBHOOK_SECRET: "a".repeat(32),
       }),
     ).toThrow(/must differ/);
+  });
+
+  it("resolves a repo-root INDEXER_CONFIG when the process cwd is apps/indexer", () => {
+    const packageRoot = resolve(__dirname, "../..");
+    const repoRoot = resolve(packageRoot, "../..");
+    const resolved = resolveIndexerConfigPath("apps/indexer/config/indexer.json", {
+      cwd: packageRoot,
+      moduleDir: resolve(packageRoot, "src/config"),
+    });
+    expect(resolved).toBe(resolve(repoRoot, "apps/indexer/config/indexer.json"));
+  });
+
+  it("keeps an absolute INDEXER_CONFIG path unchanged", () => {
+    const absolute = "/app/apps/indexer/config/indexer.json";
+    expect(resolveIndexerConfigPath(absolute)).toBe(absolute);
   });
 });
 
