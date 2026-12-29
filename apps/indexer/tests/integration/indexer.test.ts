@@ -275,6 +275,14 @@ describe("indexer integration", () => {
     const badCursor = await fetch(`${baseUrl}/events?cursor=not-a-cursor`);
     expect(badCursor.status).toBe(400);
 
+    const oversizedBlockCursor = Buffer.from("999999999999999999999999:1").toString("base64url");
+    const oversizedBlock = await fetch(`${baseUrl}/events?cursor=${oversizedBlockCursor}`);
+    expect(oversizedBlock.status).toBe(400);
+
+    const oversizedIdCursor = Buffer.from("1:999999999999999999999999").toString("base64url");
+    const oversizedId = await fetch(`${baseUrl}/events?cursor=${oversizedIdCursor}`);
+    expect(oversizedId.status).toBe(400);
+
     const badId = await fetch(`${baseUrl}/admin/backfill/not-a-uuid`, {
       headers: { authorization: `Bearer ${ADMIN}` },
     });

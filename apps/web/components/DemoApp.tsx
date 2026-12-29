@@ -391,7 +391,7 @@ export function DemoApp() {
         </div>
       </section>
 
-      {payload ? (
+      {payload && !loading ? (
         <div
           className={`min-w-0 rounded-2xl border p-4 text-sm sm:p-5 ${
             payload.source === "live"

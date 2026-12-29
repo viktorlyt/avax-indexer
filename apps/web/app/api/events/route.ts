@@ -3,10 +3,17 @@ import { decodeLogs, defaultErc20Abi, normalizeAddress, validateAbi } from "@/li
 import { latestRange } from "@/lib/chunk";
 import { liveBanner, loadSamplePayload, type EventsPayload } from "@/lib/fallback";
 import { NETWORKS, PRESETS, type NetworkId } from "@/lib/networks";
-import { fetchChainId, fetchLatestBlock, fetchLogs, fetchTimestamps } from "@/lib/rpc";
+import {
+  EVENTS_DEADLINE_MS,
+  fetchChainId,
+  fetchLatestBlock,
+  fetchLogs,
+  fetchTimestamps,
+} from "@/lib/rpc";
 import { jsonSafe } from "@/lib/json";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 20;
 
 type Body = {
   network?: unknown;
@@ -65,19 +72,28 @@ export async function POST(request: Request) {
   }
 
   try {
+    const rpcOptions = { deadline: Date.now() + EVENTS_DEADLINE_MS };
     const [chainId, latest] = await Promise.all([
-      fetchChainId(body.network),
-      fetchLatestBlock(body.network),
+      fetchChainId(body.network, rpcOptions),
+      fetchLatestBlock(body.network, rpcOptions),
     ]);
     if (chainId !== NETWORKS[body.network].chainId) {
       throw new Error("RPC chain ID did not match the selected network.");
     }
     const { fromBlock, toBlock } = latestRange(latest, range);
-    const logs = await fetchLogs(body.network, address, fromBlock, toBlock);
+    const logs = await fetchLogs(body.network, address, fromBlock, toBlock, rpcOptions);
     const timestamps = await fetchTimestamps(
       body.network,
       logs.map((log) => log.blockNumber),
+      rpcOptions,
     );
+    const missingTimestamp = logs.some((log) => {
+      const decimal = BigInt(log.blockNumber).toString();
+      return timestamps[log.blockNumber] == null && timestamps[decimal] == null;
+    });
+    if (missingTimestamp) {
+      throw new Error("The Avalanche RPC did not return a timestamp for every block.");
+    }
     const preset = PRESETS.find(
       (item) => item.network === body.network && item.address.toLowerCase() === address.toLowerCase(),
     );

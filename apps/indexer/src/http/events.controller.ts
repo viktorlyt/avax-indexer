@@ -17,6 +17,14 @@ const querySchema = z.object({
   limit: z.string().optional(),
 });
 
+const POSTGRES_BIGINT_MAX = 9223372036854775807n;
+
+function assertCursorPart(value: string) {
+  if (BigInt(value) > POSTGRES_BIGINT_MAX) {
+    throw new BadRequestException("Invalid cursor");
+  }
+}
+
 @Controller()
 export class EventsController {
   @Get("events")
@@ -67,6 +75,8 @@ export class EventsController {
           throw new BadRequestException("Invalid cursor");
         }
         const [block, id] = decoded.split(":");
+        assertCursorPart(block);
+        assertCursorPart(id);
         values.push(block, id);
         where.push(`(e.block_number, e.id) < ($${values.length - 1}::bigint, $${values.length}::bigint)`);
       } catch (error) {

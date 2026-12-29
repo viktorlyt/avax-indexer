@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { resolve } from "node:path";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { parseIndexerConfig, resolveIndexerConfigPath } from "../../src/config/load";
 import { assertSecret, loadSecrets } from "../../src/config/secrets";
 import { chunkBlockRange } from "../../src/chunk";
@@ -50,8 +52,26 @@ describe("config and secrets", () => {
   });
 
   it("keeps an absolute INDEXER_CONFIG path unchanged", () => {
-    const absolute = "/app/apps/indexer/config/indexer.json";
+    const dir = mkdtempSync(join(tmpdir(), "indexer-config-"));
+    const absolute = join(dir, "indexer.json");
+    writeFileSync(absolute, "{}");
     expect(resolveIndexerConfigPath(absolute)).toBe(absolute);
+  });
+
+  it("throws when INDEXER_CONFIG is set and the file does not exist", () => {
+    const packageRoot = resolve(__dirname, "../..");
+    expect(() =>
+      resolveIndexerConfigPath("missing-indexer-config.json", {
+        cwd: packageRoot,
+        moduleDir: resolve(packageRoot, "src/config"),
+      }),
+    ).toThrow(/Indexer config not found: missing-indexer-config.json/);
+  });
+
+  it("throws when an absolute INDEXER_CONFIG path does not exist", () => {
+    expect(() => resolveIndexerConfigPath("/app/apps/indexer/config/missing.json")).toThrow(
+      /Indexer config not found/,
+    );
   });
 });
 

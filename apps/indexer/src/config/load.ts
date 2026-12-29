@@ -103,9 +103,13 @@ export function resolveIndexerConfigPath(
   const moduleDir = options.moduleDir ?? __dirname;
   const packageRoot = resolve(moduleDir, "../..");
   const repoRoot = findRepoRoot(packageRoot) ?? findRepoRoot(cwd);
+  const explicit = Boolean(configured?.trim());
   const requested = configured?.trim() || "config/indexer.json";
 
   if (isAbsolute(requested)) {
+    if (!existsSync(requested)) {
+      throw new Error(`Indexer config not found: ${requested}`);
+    }
     return requested;
   }
 
@@ -113,7 +117,7 @@ export function resolveIndexerConfigPath(
     resolve(cwd, requested),
     repoRoot ? resolve(repoRoot, requested) : null,
     resolve(packageRoot, requested),
-    resolve(packageRoot, "config/indexer.json"),
+    explicit ? null : resolve(packageRoot, "config/indexer.json"),
   ].filter((value): value is string => Boolean(value));
 
   for (const candidate of candidates) {
